@@ -1,4 +1,104 @@
-<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#17251d"><title>IRON FRONT — Build Test</title><style>
-*{box-sizing:border-box}body{margin:0;background:#111a16;color:#edf4e9;font:16px system-ui}header{padding:14px;background:#1b2b22}h1{font-size:20px;margin:0}#stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px}main{max-width:760px;margin:auto;padding:12px}#status{padding:10px;border-radius:10px;background:#263a2d;margin-bottom:10px;font-size:14px}#board{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:#24372a;padding:5px;border-radius:12px}.tile{aspect-ratio:1;border:1px solid #78916b;background:#658354;border-radius:5px;display:grid;place-items:center;min-width:0;font-size:clamp(18px,5vw,30px);padding:0}.occupied{background:#465b48}.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}button{border:1px solid #718a72;border-radius:10px;background:#263b2c;color:white;padding:13px 8px;font-weight:650;font-size:14px}#help{color:#c6d3c4;font-size:13px;line-height:1.45;margin-top:12px}</style></head><body><header><h1>IRON FRONT — Build Test 0.1</h1><div id="stats"><span>🔩 Metaal: <b id="metal">500</b></span><span>🏗️ Gebouwen: <b id="count">1</b></span></div></header><main><div id="status">Klaar. Kies een gebouw en tik daarna op een leeg groen vak.</div><div id="board"></div><div class="controls"><button id="barracks">🏭 Kazerne plaatsen · 150 metaal</button><button id="generator">⚡ Generator plaatsen · 100 metaal</button><button id="cancel">✖ Annuleren</button></div><p id="help">Testdoel: gebouwen plaatsen. Kies een gebouwknop; tik daarna op een leeg vak. Bezet terrein kan niet opnieuw worden bebouwd.</p></main><script>
-(()=>{const board=document.getElementById('board'),status=document.getElementById('status');let metal=500,pending=null,count=0;const cells=Array(64).fill(null);cells[27]={name:'Commandocentrum',emoji:'🏢'};function update(){document.getElementById('metal').textContent=metal;document.getElementById('count').textContent=count+1}function draw(){board.innerHTML='';cells.forEach((v,i)=>{const b=document.createElement('button');b.className='tile'+(v?' occupied':'');b.type='button';b.textContent=v?v.emoji:'';b.setAttribute('aria-label',v?v.name:'Leeg bouwvak');b.addEventListener('click',()=>place(i));board.appendChild(b)})}function choose(cost,emoji,name){if(metal<cost){status.textContent='Niet genoeg metaal.';return}pending={cost,emoji,name};status.textContent=name+' geselecteerd. Tik nu op een leeg groen vak.'}function place(i){if(!pending){status.textContent=cells[i]?'Hier staat al een gebouw.':'Kies eerst een gebouwknop.';return}if(cells[i]){status.textContent='Deze plek is bezet. Kies een leeg vak.';return}metal-=pending.cost;cells[i]={name:pending.name,emoji:pending.emoji};count++;status.textContent=pending.name+' geplaatst!';pending=null;draw();update()}document.getElementById('barracks').onclick=()=>choose(150,'🏭','Kazerne');document.getElementById('generator').onclick=()=>choose(100,'⚡','Generator');document.getElementById('cancel').onclick=()=>{pending=null;status.textContent='Bouwmodus geannuleerd.'};draw();update()})();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>IRON FRONT – Survival RTS</title>
+<style>
+:root{--bg:#101820;--panel:#1b2932;--line:#42535b;--green:#8eae65;--gold:#e2b65b;--text:#e9eee8;--muted:#aab8b4}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#17232b,#0d141a);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:14px 16px 10px;background:#111b22;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:18px;letter-spacing:1.5px;margin:0}header small{color:var(--muted);font-size:10px;letter-spacing:2px}
+.resources{display:flex;gap:8px;font-size:13px;font-weight:700}.resource{background:#24343c;padding:7px 9px;border:1px solid #40535b;border-radius:7px}
+main{max-width:900px;margin:auto;padding:12px;display:grid;gap:12px}
+.status{background:#1b2932;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:13px;color:var(--muted);min-height:40px}
+.mapwrap{background:#1b2932;border:1px solid var(--line);border-radius:10px;padding:10px}
+.maphead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--muted)}
+#grid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:manipulation}
+.tile{aspect-ratio:1;background:linear-gradient(145deg,#53634d,#3d5144);border:1px solid #71805c;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:clamp(17px,5vw,27px);position:relative;cursor:pointer;min-width:0}
+.tile:nth-child(odd){background:linear-gradient(145deg,#4a5b48,#35483e)}
+.tile.selected{outline:3px solid #f4d36c;outline-offset:-3px;background:#6c7650}
+.tile.command{background:#59634d}.tile.building{background:#59604b}.tile.unit{background:#536a56}
+.tile .hp{position:absolute;bottom:2px;left:3px;right:3px;height:3px;background:#26352c;border-radius:3px;overflow:hidden}.tile .hp i{display:block;height:100%;width:100%;background:#a5c66e}
+.section{background:#1b2932;border:1px solid var(--line);border-radius:10px;padding:12px}
+.section h2{font-size:13px;letter-spacing:1px;text-transform:uppercase;margin:0 0 10px;color:#dce6db}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{border:1px solid #65766b;background:#2c403b;color:var(--text);border-radius:7px;padding:11px 9px;font-weight:650;font-size:13px;min-height:44px}
+button:active{transform:scale(.98);background:#435a48}button:disabled{opacity:.4}
+button.primary{border-color:#a2b77b;background:#40583f}
+button.cancel{background:#3b3030;border-color:#795c54}
+.note{font-size:11px;color:var(--muted);line-height:1.45;margin:9px 0 0}
+.unitbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+footer{text-align:center;color:#71827e;font-size:10px;padding:0 0 18px;letter-spacing:1px}
+@media(min-width:650px){main{grid-template-columns:1.2fr .8fr;align-items:start}.status,.mapwrap{grid-column:1}.controls{grid-column:2;grid-row:1/3}}
+</style>
+</head>
+<body>
+<header><div><h1>IRON FRONT</h1><small>AFTERMATH · SURVIVAL RTS</small></div><div class="resources"><span class="resource">▰ <b id="metal">500</b></span><span class="resource">⚡ <b id="power">0</b></span></div></header>
+<main>
+<div class="status" id="status">Basis operationeel. Bouw een kazerne om Riflemen te trainen.</div>
+<section class="mapwrap"><div class="maphead"><b>OPERATIEGEBIED</b><span>8 × 8 · tik om te selecteren</span></div><div id="grid" aria-label="Speelveld"></div></section>
+<div class="controls">
+<section class="section"><h2>Bouwen</h2><div class="actions">
+<button onclick="chooseBuild('barracks')">▥ Kazerne · 150</button>
+<button onclick="chooseBuild('generator')">⚡ Generator · 100</button>
+<button class="cancel" onclick="cancelMode()">Annuleren</button>
+</div><p class="note">Kies een gebouw en tik daarna op een leeg vakje.</p></section>
+<section class="section" style="margin-top:12px"><h2>Kazerne</h2><div class="actions">
+<button class="primary" id="train" onclick="trainSoldier()">+ Train Rifleman · 75</button>
+<button id="move" onclick="setMoveMode()" disabled>⇢ Verplaats geselecteerde</button>
+</div><p class="note">Riflemen kunnen worden getraind zodra een kazerne is geplaatst. Selecteer een soldaat en kies Verplaats; tik daarna op een leeg vakje.</p></section>
+<section class="section" style="margin-top:12px"><h2>Eenheid</h2><div class="unitbar"><span id="selection">Niets geselecteerd</span><button onclick="deselect()">Deselecteer</button></div><p class="note">Dit is een eerste prototype: eenheden verplaatsen direct naar een vrij vakje.</p></section>
+</div>
+</main><footer>IRON FRONT · PROTOTYPE 0.2</footer>
+<script>
+const grid=document.getElementById('grid');
+let metal=500, mode=null, selected=null, nextUnit=1;
+const cells=Array(64).fill(null);
+cells[27]={type:'command',emoji:'🏢',name:'Command Center'};
+function say(t){document.getElementById('status').textContent=t}
+function update(){
+ document.getElementById('metal').textContent=metal;
+ document.getElementById('power').textContent=cells.filter(c=>c&&c.type==='generator').length*100;
+ document.getElementById('train').disabled=!cells.some(c=>c&&c.type==='barracks')||metal<75;
+ document.getElementById('move').disabled=!(selected!==null&&cells[selected]&&cells[selected].type==='unit');
+ document.getElementById('selection').textContent=selected===null?'Niets geselecteerd':(cells[selected]?.name||'Vakje');
+ grid.innerHTML='';
+ cells.forEach((c,i)=>{
+  const el=document.createElement('button');el.type='button';el.className='tile'+(c?' '+c.type:'')+(selected===i?' selected':'');
+  el.textContent=c?c.emoji:'';
+  if(c&&c.type!=='unit'&&c.type!=='command'){const hp=document.createElement('span');hp.className='hp';hp.innerHTML='<i></i>';el.appendChild(hp)}
+  el.setAttribute('aria-label',c?c.name:'Leeg vakje');
+  el.addEventListener('click',()=>tapTile(i));grid.appendChild(el);
+ });
+}
+function chooseBuild(type){mode=type;say(type==='barracks'?'Plaats de kazerne op een leeg vakje. Kosten: 150 metaal.':'Plaats de generator op een leeg vakje. Kosten: 100 metaal.')}
+function cancelMode(){mode=null;say('Actie geannuleerd.')}
+function setMoveMode(){if(selected===null||!cells[selected]||cells[selected].type!=='unit')return;mode='move';say('Kies een leeg vakje waar de geselecteerde Rifleman naartoe moet.')}
+function tapTile(i){
+ if(mode==='barracks'||mode==='generator'){
+  const cost=mode==='barracks'?150:100;
+  if(cells[i]){say('Dat vakje is bezet. Kies een leeg vakje.');return}
+  if(metal<cost){say('Niet genoeg metaal.');return}
+  metal-=cost;cells[i]={type:mode,emoji:mode==='barracks'?'🏚️':'⚡',name:mode==='barracks'?'Kazerne':'Generator'};
+  say((mode==='barracks'?'Kazerne':'Generator')+' geplaatst.');mode=null;selected=i;
+ }else if(mode==='move'){
+  if(cells[i]){say('Dat vakje is bezet. Kies een leeg vakje.');return}
+  const unit=cells[selected];cells[selected]=null;cells[i]=unit;selected=i;mode=null;say('Rifleman verplaatst.');
+ }else{
+  if(cells[i]){selected=i;say(cells[i].name+' geselecteerd.')}else{selected=null;say('Leeg vakje.')}
+ }
+ update();
+}
+function trainSoldier(){
+ if(!cells.some(c=>c&&c.type==='barracks')){say('Je hebt eerst een kazerne nodig.');return}
+ if(metal<75){say('Niet genoeg metaal om een Rifleman te trainen.');return}
+ const spot=cells.findIndex(c=>c===null);
+ if(spot<0){say('Geen ruimte op de kaart. Maak eerst een vakje vrij.');return}
+ metal-=75;cells[spot]={type:'unit',emoji:'🪖',name:'Rifleman #'+nextUnit++};selected=spot;
+ say('Rifleman getraind en klaar bij je basis. Selecteer hem en verplaats hem over het veld.');update();
+}
+function deselect(){selected=null;mode=null;say('Selectie gewist.');update()}
+update();
+</script>
+</body></html>
