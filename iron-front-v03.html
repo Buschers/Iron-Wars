@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IRON FRONT – Survival RTS 0.3</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #101820; color: #eef3f6; font-family: system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 1.65rem; letter-spacing: .04em; }
+  .sub { color: #aab8c2; margin-bottom: 14px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .stat { background: #1d2b35; border: 1px solid #344955; border-radius: 9px; padding: 9px 12px; }
+  .panel { background: #1a2730; border: 1px solid #344955; border-radius: 12px; padding: 12px; margin: 12px 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { border: 1px solid #547080; background: #263d4a; color: white; border-radius: 8px; padding: 10px 12px; font-size: .95rem; cursor: pointer; }
+  button:active { transform: translateY(1px); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.primary { background: #176b58; border-color: #27977c; }
+  button.danger { background: #7a3030; border-color: #b94b4b; }
+  #grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; width: 100%; max-width: 560px; margin: 12px auto; }
+  .tile { aspect-ratio: 1; min-width: 0; padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: #385344; border: 1px solid #59765f; border-radius: 5px; font-size: clamp(18px, 4vw, 29px); position: relative; }
+  .tile.empty { background: #30483a; }
+  .tile.selected { outline: 3px solid #f5d76e; outline-offset: -3px; }
+  .tile small { font-size: clamp(7px, 1.8vw, 10px); color: #f3f5f6; line-height: 1; }
+  .hp { width: 78%; height: 4px; background: #512e2e; border-radius: 4px; overflow: hidden; }
+  .hp span { display: block; height: 100%; background: #61d58a; }
+  #status { min-height: 24px; color: #f5d76e; }
+  .hint { color: #aab8c2; font-size: .9rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: #c4d0d6; font-size: .85rem; }
+  @media (max-width: 420px) { body { padding: 10px; } button { padding: 9px 10px; font-size: .88rem; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>IRON FRONT</h1>
+  <div class="sub">Survival RTS · Prototype 0.3</div>
+  <div class="stats">
+    <div class="stat">🔩 Metaal: <strong id="metal">500</strong></div>
+    <div class="stat">⚡ Energie: <strong id="power">0</strong></div>
+    <div class="stat">☠️ Kills: <strong id="kills">0</strong></div>
+  </div>
+  <section class="panel">
+    <strong>Bouw & rekrutering</strong>
+    <div class="controls" style="margin-top:9px">
+      <button onclick="setMode('barracks')">Kazerne bouwen · 150</button>
+      <button onclick="setMode('generator')">Generator bouwen · 100</button>
+      <button onclick="trainRifleman()">Rifleman trainen · 75</button>
+    </div>
+  </section>
+  <section class="panel">
+    <strong>Eenheden</strong>
+    <div class="controls" style="margin-top:9px">
+      <button class="primary" onclick="setMode('move')">Verplaatsen</button>
+      <button class="danger" onclick="setMode('attack')">Aanvallen</button>
+      <button onclick="setMode(null)">Annuleren</button>
+      <button onclick="deselect()">Selectie wissen</button>
+    </div>
+    <p class="hint">Selecteer eerst een eigen Rifleman op het speelveld. Kies daarna Verplaatsen of Aanvallen en tik op een doelvak.</p>
+  </section>
+  <div id="status" role="status">Bouw een kazerne en train je eerste Rifleman.</div>
+  <div id="grid" aria-label="Speelveld"></div>
+  <div class="legend"><span>🏢 Hoofdkwartier</span><span>🪖 Rifleman</span><span>🏭 Kazerne</span><span>⚡ Generator</span><span>👾 Vijand</span></div>
+  <section class="panel hint">
+    <strong>Doel:</strong> verdedig je hoofdkwartier, schakel de vijandelijke patrouilles uit en bouw je basis uit. Generators leveren elke 5 seconden 10 metaal per stuk.
+  </section>
+</main>
+<script>
+const cells = Array(64).fill(null);
+let metal = 500, power = 0, kills = 0, mode = null, selected = null, gameOver = false;
+const units = {};
+cells[27] = {type:'hq', name:'Hoofdkwartier', hp:150, maxHp:150};
+cells[10] = {type:'enemy', name:'Vijand', hp:60, maxHp:60, damage:10};
+cells[13] = {type:'enemy', name:'Vijand', hp:60, maxHp:60, damage:10};
+let nextUnitId = 1;
+
+function distance(a,b) { return Math.abs(Math.floor(a/8)-Math.floor(b/8)) + Math.abs(a%8-b%8); }
+function say(message) { document.getElementById('status').textContent = message; }
+function updateStats() {
+  document.getElementById('metal').textContent = metal;
+  document.getElementById('power').textContent = power;
+  document.getElementById('kills').textContent = kills;
+}
+function render() {
+  updateStats();
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  cells.forEach((unit, i) => {
+    const tile = document.createElement('button');
+    tile.className = 'tile ' + (unit ? unit.type : 'empty') + (selected === i ? ' selected' : '');
+    tile.setAttribute('aria-label', unit ? `${unit.name}, gezondheid ${unit.hp}` : `Leeg vak ${i+1}`);
+    if (unit) {
+      const emoji = {hq:'🏢', barracks:'🏭', generator:'⚡', rifleman:'🪖', enemy:'👾'}[unit.type];
+      tile.append(document.createTextNode(emoji));
+      if (unit.hp !== undefined) {
+        const bar = document.createElement('div'); bar.className = 'hp';
+        const fill = document.createElement('span'); fill.style.width = Math.max(0, unit.hp / unit.maxHp * 100) + '%';
+        bar.append(fill); tile.append(bar);
+        const label = document.createElement('small'); label.textContent = `${unit.hp}/${unit.maxHp}`; tile.append(label);
+      }
+    } else tile.textContent = '·';
+    tile.onclick = () => clickCell(i);
+    grid.append(tile);
+  });
+}
+function setMode(next) {
+  if (gameOver) return;
+  if (next === 'move' || next === 'attack') {
+    if (selected === null || !cells[selected] || cells[selected].type !== 'rifleman') {
+      say('Selecteer eerst een eigen Rifleman.');
+      return;
+    }
+  }
+  mode = next;
+  const labels = {barracks:'Tik op een leeg vak om de kazerne te plaatsen.', generator:'Tik op een leeg vak om de generator te plaatsen.', move:'Tik op een leeg vak om je Rifleman te verplaatsen.', attack:'Tik op een vijand binnen bereik (2 vakken).'};
+  say(next ? labels[next] : 'Actie geannuleerd.');
+}
+function clickCell(i) {
+  if (gameOver) return;
+  const target = cells[i];
+  if (mode === 'barracks' || mode === 'generator') {
+    if (target) { say('Dat vak is bezet. Kies een leeg vak.'); return; }
+    const cost = mode === 'barracks' ? 150 : 100;
+    if (metal < cost) { say('Niet genoeg metaal.'); return; }
+    metal -= cost;
+    cells[i] = mode === 'barracks' ? {type:'barracks', name:'Kazerne'} : {type:'generator', name:'Generator'};
+    say(mode === 'barracks' ? 'Kazerne geplaatst. Je kunt nu Riflemen trainen.' : 'Generator geplaatst. Deze produceert automatisch metaal.');
+    mode = null; render(); return;
+  }
+  if (mode === 'move') {
+    if (target) { say('Je kunt alleen naar een leeg vak verplaatsen.'); return; }
+    const unit = cells[selected];
+    cells[i] = unit; cells[selected] = null; selected = i; mode = null;
+    say('Rifleman verplaatst.'); render(); return;
+  }
+  if (mode === 'attack') {
+    if (!target || target.type !== 'enemy') { say('Kies een vijandelijk vak.'); return; }
+    if (distance(selected, i) > 2) { say('Die vijand is te ver weg. Je Rifleman heeft een bereik van 2 vakken.'); return; }
+    target.hp -= 40;
+    if (target.hp <= 0) { cells[i] = null; kills++; say('Vijand uitgeschakeld!'); }
+    else say(`Vijand geraakt! Nog ${target.hp} gezondheid.`);
+    mode = null; render(); return;
+  }
+  if (target && target.type === 'rifleman') {
+    selected = i; say('Rifleman geselecteerd. Kies Verplaatsen of Aanvallen.');
+  } else if (target && target.type === 'enemy') {
+    say('Dit is een vijand. Selecteer een eigen Rifleman om aan te vallen.');
+  } else {
+    selected = null;
+    if (target && target.type === 'hq') say(`Hoofdkwartier: ${target.hp}/${target.maxHp} gezondheid.`);
+    else say('Vak geselecteerd.');
+  }
+  render();
+}
+function trainRifleman() {
+  if (gameOver) return;
+  if (!cells.some(c => c && c.type === 'barracks')) { say('Bouw eerst een kazerne.'); return; }
+  if (metal < 75) { say('Niet genoeg metaal om een Rifleman te trainen.'); return; }
+  const spawn = cells.findIndex(c => c === null);
+  if (spawn < 0) { say('Geen vrije ruimte op het speelveld.'); return; }
+  metal -= 75;
+  cells[spawn] = {type:'rifleman', name:'Rifleman', hp:100, maxHp:100, id:nextUnitId++};
+  say('Rifleman getraind. Selecteer hem op het speelveld.');
+  render();
+}
+function deselect() { selected = null; mode = null; say('Selectie gewist.'); render(); }
+function enemyTurn() {
+  if (gameOver) return;
+  const enemies = cells.map((c,i) => c && c.type === 'enemy' ? i : -1).filter(i => i >= 0);
+  enemies.forEach(enemyIndex => {
+    const enemy = cells[enemyIndex];
+    if (!enemy) return;
+    let targets = cells.map((c,i) => c && (c.type === 'rifleman' || c.type === 'hq') ? i : -1).filter(i => i >= 0);
+    if (!targets.length) return;
+    targets.sort((a,b) => distance(enemyIndex,a)-distance(enemyIndex,b));
+    const targetIndex = targets[0];
+    if (distance(enemyIndex,targetIndex) <= 1) {
+      cells[targetIndex].hp -= 10;
+      const name = cells[targetIndex].name;
+      if (cells[targetIndex].hp <= 0) {
+        if (cells[targetIndex].type === 'hq') {
+          cells[targetIndex].hp = 0; gameOver = true; say('HOOFDKWARTIER VERLOREN — GAME OVER');
+        } else {
+          if (selected === targetIndex) selected = null;
+          cells[targetIndex] = null;
+          say('Je Rifleman is uitgeschakeld!');
+        }
+      } else if (!gameOver) say(`Vijand valt aan: ${name} heeft nog ${cells[targetIndex].hp} gezondheid.`);
+    }
+  });
+  render();
+}
+setInterval(() => {
+  if (gameOver) return;
+  const generators = cells.filter(c => c && c.type === 'generator').length;
+  if (generators) {
+    metal += generators * 10;
+    say(`Generators geproduceerd: +${generators * 10} metaal.`);
+    render();
+  }
+}, 5000);
+setInterval(enemyTurn, 5000);
+render();
+</script>
+</body>
+</html>
